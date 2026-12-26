@@ -1,0 +1,50 @@
+{
+  "name": "จดตังค์ — บันทึกรายรับ-รายจ่ายนักศึกษา",
+  "short_name": "จดตังค์",
+  "description": "แอปรายรับ-รายจ่ายรายวันสำหรับนักศึกษา กดจดไว ตั้งงบรายวัน ดูกราฟสรุป และใช้งานออฟไลน์ได้",
+  "lang": "th",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0B1117",
+  "theme_color": "#0F766E",
+  "categories": ["finance", "utilities", "lifestyle"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "จดค่าข้าวไว",
+      "short_name": "ค่าข้าว",
+      "description": "หักค่าข้าวทันที 1 แตะ",
+      "url": "./?quick=food",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "จดน้ำ/ขนมไว",
+      "short_name": "น้ำ/ขนม",
+      "description": "หักค่าน้ำหรือขนมทันที 1 แตะ",
+      "url": "./?quick=snack",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "เพิ่มรายรับ",
+      "short_name": "รายรับ",
+      "description": "เปิดหน้ากรอกรายรับทันที",
+      "url": "./?quick=income",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}
