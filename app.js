@@ -11,6 +11,12 @@
   const STORAGE_TX_KEY = 'jodtang_transactions_v1';
   const STORAGE_SETTINGS_KEY = 'jodtang_settings_v1';
 
+  const DEFAULT_QUICK_PRESETS = [
+    { id: 'qp_food', label: 'ค่าข้าว', amount: 50, category: 'food' },
+    { id: 'qp_snack', label: 'น้ำ/ขนม', amount: 30, category: 'snack' },
+    { id: 'qp_transport', label: 'น้ำมัน/เดินทาง', amount: 40, category: 'transport' },
+  ];
+
   const DEFAULT_SETTINGS = {
     dailyBudget: 200,
     theme: null, // 'light' | 'dark' | null (follow prefers-color-scheme)
@@ -19,6 +25,7 @@
       snack: 30,
       transport: 40,
     },
+    quickPresets: DEFAULT_QUICK_PRESETS.map((p) => ({ ...p })),
   };
 
   const CATEGORIES = {
@@ -68,17 +75,42 @@
     editingTxId: null,
     sheetType: 'expense',
     sheetCategory: 'food',
+    editingPresetId: null,
+    presetSheetCategory: 'food',
+    selectedBarDate: null,
   };
 
   let undoAction = null;
   let toastTimer = null;
+  let toastHideTimer = null;
+  let lastBarDays = new Map();
 
   function cloneDefaultSettings() {
     return {
       dailyBudget: DEFAULT_SETTINGS.dailyBudget,
       theme: DEFAULT_SETTINGS.theme,
       quickAmounts: { ...DEFAULT_SETTINGS.quickAmounts },
+      quickPresets: DEFAULT_QUICK_PRESETS.map((p) => ({ ...p })),
     };
+  }
+
+  function sanitizePreset(item) {
+    if (!item || typeof item !== 'object') return null;
+    const label = String(item.label || '').trim().slice(0, 20);
+    const amount = Number(item.amount);
+    if (!label || !Number.isFinite(amount) || amount <= 0) return null;
+    const category = CATEGORIES.expense.some((c) => c.id === item.category) ? item.category : 'other';
+    const id = typeof item.id === 'string' && item.id.trim()
+      ? item.id.trim()
+      : `qp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    return { id, label, amount: roundMoney(amount), category };
+  }
+
+  function syncLegacyQuickAmounts() {
+    for (const key of ['food', 'snack', 'transport']) {
+      const match = state.settings.quickPresets.find((p) => p.category === key);
+      if (match) state.settings.quickAmounts[key] = match.amount;
+    }
   }
 
   function loadData() {
@@ -101,14 +133,23 @@
         const parsed = JSON.parse(rawSettings);
         if (parsed && typeof parsed === 'object') {
           const budget = Number(parsed.dailyBudget);
+          const legacyAmounts = {
+            food: sanitizePositive(parsed.quickAmounts?.food, DEFAULT_SETTINGS.quickAmounts.food),
+            snack: sanitizePositive(parsed.quickAmounts?.snack, DEFAULT_SETTINGS.quickAmounts.snack),
+            transport: sanitizePositive(parsed.quickAmounts?.transport, DEFAULT_SETTINGS.quickAmounts.transport),
+          };
+          const migratedPresets = Array.isArray(parsed.quickPresets)
+            ? parsed.quickPresets.map(sanitizePreset).filter(Boolean)
+            : [
+                { id: 'qp_food', label: 'ค่าข้าว', amount: legacyAmounts.food, category: 'food' },
+                { id: 'qp_snack', label: 'น้ำ/ขนม', amount: legacyAmounts.snack, category: 'snack' },
+                { id: 'qp_transport', label: 'น้ำมัน/เดินทาง', amount: legacyAmounts.transport, category: 'transport' },
+              ];
           state.settings = {
             dailyBudget: Number.isFinite(budget) && budget >= 0 ? budget : DEFAULT_SETTINGS.dailyBudget,
             theme: parsed.theme === 'light' || parsed.theme === 'dark' ? parsed.theme : null,
-            quickAmounts: {
-              food: sanitizePositive(parsed.quickAmounts?.food, DEFAULT_SETTINGS.quickAmounts.food),
-              snack: sanitizePositive(parsed.quickAmounts?.snack, DEFAULT_SETTINGS.quickAmounts.snack),
-              transport: sanitizePositive(parsed.quickAmounts?.transport, DEFAULT_SETTINGS.quickAmounts.transport),
-            },
+            quickAmounts: legacyAmounts,
+            quickPresets: migratedPresets,
           };
         }
       }
@@ -365,23 +406,32 @@
     }
   }
 
-  function handleQuickAdd(catId) {
-    if (catId === 'other') {
+  function handleQuickAdd(target) {
+    if (target === 'other') {
       openTxSheet({ mode: 'create', type: 'expense', category: 'other' });
       return;
     }
 
-    const amount = sanitizePositive(state.settings.quickAmounts[catId], DEFAULT_SETTINGS.quickAmounts[catId]);
+    const preset = state.settings.quickPresets.find((p) => p.id === target)
+      || state.settings.quickPresets.find((p) => p.category === target);
+
+    const catId = preset ? preset.category : (CATEGORIES.expense.some((c) => c.id === target) ? target : 'other');
+    const amount = preset
+      ? preset.amount
+      : sanitizePositive(state.settings.quickAmounts[catId], DEFAULT_SETTINGS.quickAmounts[catId] || 50);
     const cat = getCategoryInfo(catId, 'expense');
+    const displayLabel = preset ? preset.label : cat.label;
+    const note = preset && preset.label !== cat.label ? preset.label : '';
+
     const created = addTransaction({
       date: state.selectedDate,
       type: 'expense',
       category: catId,
       amount,
-      note: '',
+      note,
     });
 
-    showToast(`บันทึก ${cat.label} -${formatMoney(amount)} แล้ว`, () => {
+    showToast(`หัก ${displayLabel} -${formatMoney(amount)} แล้ว`, () => {
       state.transactions = state.transactions.filter((t) => t.id !== created.id);
       saveTransactions();
       renderAll();
@@ -902,9 +952,19 @@
   }
 
   function renderQuickDock() {
-    document.getElementById('quick-amt-food').textContent = `-${formatMoney(state.settings.quickAmounts.food)}`;
-    document.getElementById('quick-amt-snack').textContent = `-${formatMoney(state.settings.quickAmounts.snack)}`;
-    document.getElementById('quick-amt-transport').textContent = `-${formatMoney(state.settings.quickAmounts.transport)}`;
+    const row = document.getElementById('quick-scroll-row');
+    if (!row) return;
+    const presets = state.settings.quickPresets;
+    row.innerHTML = presets.map((p) => {
+      const cat = getCategoryInfo(p.category, 'expense');
+      return `
+        <button type="button" class="quick-pill" data-preset-id="${escapeHtml(p.id)}" aria-label="หัก ${escapeHtml(p.label)} ${formatMoney(p.amount)}">
+          <span class="quick-pill-dot" style="background: var(${cat.colorVar})" aria-hidden="true"></span>
+          <span>${escapeHtml(p.label)}</span>
+          <span class="quick-pill-amt tabular">-${formatMoney(p.amount)}</span>
+        </button>
+      `;
+    }).join('');
   }
 
   function renderSummaryView() {
@@ -924,15 +984,17 @@
     let totalIncome = 0;
     let totalExpense = 0;
     const catTotals = new Map();
-    const dailyTotals = new Map();
+    const dailyExpense = new Map();
+    const dailyIncome = new Map();
 
     for (const tx of periodTx) {
       if (tx.type === 'income') {
         totalIncome += tx.amount;
+        dailyIncome.set(tx.date, (dailyIncome.get(tx.date) || 0) + tx.amount);
       } else {
         totalExpense += tx.amount;
         catTotals.set(tx.category, (catTotals.get(tx.category) || 0) + tx.amount);
-        dailyTotals.set(tx.date, (dailyTotals.get(tx.date) || 0) + tx.amount);
+        dailyExpense.set(tx.date, (dailyExpense.get(tx.date) || 0) + tx.amount);
       }
     }
 
@@ -955,7 +1017,7 @@
     document.getElementById('summary-tx-count').textContent = `${expenseTx.length} รายการจ่าย`;
 
     renderDonutChart(catTotals, totalExpense);
-    renderBarChart(range, dailyTotals);
+    renderBarChart(range, dailyExpense, dailyIncome);
   }
 
   function renderDonutChart(catTotals, totalExpense) {
@@ -1021,11 +1083,41 @@
     }).join('');
   }
 
-  function renderBarChart(range, dailyTotals) {
+  function hideBarTooltip() {
+    state.selectedBarDate = null;
+    const tip = document.getElementById('bar-tooltip');
+    if (tip) tip.hidden = true;
+    document.querySelectorAll('#bar-chart .bar-hit.is-selected').forEach((el) => el.classList.remove('is-selected'));
+  }
+
+  function showBarTooltip(dateKey) {
+    const info = lastBarDays.get(dateKey);
+    const tip = document.getElementById('bar-tooltip');
+    if (!info || !tip) return;
+
+    state.selectedBarDate = dateKey;
+    document.querySelectorAll('#bar-chart .bar-hit').forEach((el) => {
+      el.classList.toggle('is-selected', el.dataset.barDate === dateKey);
+    });
+
+    const netSign = info.net > 0 ? '+' : '';
+    const netColor = info.net > 0 ? 'var(--income)' : info.net < 0 ? 'var(--expense)' : 'inherit';
+    tip.innerHTML = `
+      <div class="bar-tooltip-title">${escapeHtml(formatThaiDateShort(dateKey))}</div>
+      <div class="bar-tooltip-row"><span>รายจ่าย</span><span class="tabular">-${formatMoney(info.expense)}</span></div>
+      ${info.income > 0 ? `<div class="bar-tooltip-row"><span>รายรับ</span><span class="tabular">+${formatMoney(info.income)}</span></div>` : ''}
+      <div class="bar-tooltip-row"><span>สุทธิ</span><span class="bar-tooltip-net tabular" style="color:${netColor}">${netSign}${formatMoney(info.net)}</span></div>
+    `;
+
+    tip.style.left = '';
+    tip.hidden = false;
+  }
+
+  function renderBarChart(range, dailyExpense, dailyIncome = new Map()) {
     const svg = document.getElementById('bar-chart');
     const budgetLegend = document.getElementById('bar-budget-legend');
     const budget = state.settings.dailyBudget;
-    budgetLegend.textContent = budget > 0 ? `เส้นประ = งบ ${formatMoney(budget)}` : 'ยังไม่ได้ตั้งงบรายวัน';
+    budgetLegend.textContent = budget > 0 ? `เส้นประ = งบ ${formatMoney(budget)} · แตะดูยอด` : 'แตะแท่งเพื่อดูยอด';
 
     const width = 360;
     const height = 175;
@@ -1036,15 +1128,21 @@
     const chartW = width - padLeft - padRight;
     const chartH = height - padTop - padBottom;
 
+    lastBarDays = new Map();
     const days = [];
     for (let i = 0; i < range.totalDays; i += 1) {
       const key = addDays(range.startKey, i);
       const dt = parseDateKey(key);
+      const expense = roundMoney(dailyExpense.get(key) || 0);
+      const income = roundMoney(dailyIncome.get(key) || 0);
       days.push({
         key,
         dayNum: dt.getDate(),
         dayShort: THAI_DAYS_SHORT[dt.getDay()].replace('.', ''),
-        value: roundMoney(dailyTotals.get(key) || 0),
+        value: expense,
+        expense,
+        income,
+        net: roundMoney(income - expense),
       });
     }
 
@@ -1067,12 +1165,15 @@
     // Base line
     svgContent += `<line x1="${padLeft}" y1="${padTop + chartH}" x2="${width - padRight}" y2="${padTop + chartH}" stroke="${borderColor}" stroke-width="1" />`;
 
-    // Bars
+    // Bars + generous invisible tap targets
     days.forEach((d, idx) => {
       const xCenter = padLeft + slotW * idx + slotW / 2;
       const x = xCenter - barW / 2;
+      const slotX = padLeft + slotW * idx;
       const barH = d.value > 0 ? Math.max(4, (d.value / maxVal) * chartH) : 0;
       const y = padTop + chartH - barH;
+
+      lastBarDays.set(d.key, { ...d, xCenter });
 
       let fill = accentColor;
       if (budget > 0 && d.value > budget) fill = overColor;
@@ -1083,15 +1184,18 @@
         svgContent += `<rect x="${x.toFixed(1)}" y="${padTop}" width="${barW.toFixed(1)}" height="${chartH}" rx="6" fill="${trackColor}" opacity="0.55" />`;
       }
 
+      const isSelected = state.selectedBarDate === d.key;
+      svgContent += `<rect class="bar-hit ${isSelected ? 'is-selected' : ''}" data-bar-date="${d.key}" x="${slotX.toFixed(1)}" y="${padTop}" width="${slotW.toFixed(1)}" height="${chartH + 18}" fill="transparent" role="button" tabindex="0" aria-label="${d.key}: จ่าย ${formatMoney(d.expense)} สุทธิ ${formatMoney(d.net)}" />`;
+
       if (barH > 0) {
         const radius = Math.min(6, barW / 2);
-        svgContent += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${barH.toFixed(1)}" rx="${radius}" fill="${fill}"><title>${d.key}: ${formatMoney(d.value)}</title></rect>`;
+        svgContent += `<rect class="bar-rect" pointer-events="none" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${barH.toFixed(1)}" rx="${radius}" fill="${fill}" opacity="${state.selectedBarDate && !isSelected ? '0.45' : '1'}" />`;
       }
 
       // Value labels on weekly bars
       if (range.totalDays <= 7 && d.value > 0) {
         const valText = d.value >= 1000 ? `${(d.value / 1000).toFixed(1)}k` : String(Math.round(d.value));
-        svgContent += `<text x="${xCenter.toFixed(1)}" y="${(y - 5).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="600" fill="${fill}">${valText}</text>`;
+        svgContent += `<text pointer-events="none" x="${xCenter.toFixed(1)}" y="${(y - 5).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="600" fill="${fill}">${valText}</text>`;
       }
 
       // X-axis labels (skip %5 label when adjacent to month-end so 30/31 never collide)
@@ -1101,27 +1205,60 @@
         || (d.dayNum % 5 === 0 && range.totalDays - d.dayNum >= 2);
       if (showLabel) {
         const label = range.totalDays <= 7 ? d.dayShort : String(d.dayNum);
-        const weight = d.key === todayKey ? '700' : '500';
-        const col = d.key === todayKey ? accentColor : labelColor;
-        svgContent += `<text x="${xCenter.toFixed(1)}" y="${height - 8}" text-anchor="middle" font-size="10" font-weight="${weight}" fill="${col}">${label}</text>`;
+        const weight = d.key === todayKey || isSelected ? '700' : '500';
+        const col = d.key === todayKey || isSelected ? accentColor : labelColor;
+        svgContent += `<text pointer-events="none" x="${xCenter.toFixed(1)}" y="${height - 8}" text-anchor="middle" font-size="10" font-weight="${weight}" fill="${col}">${label}</text>`;
       }
     });
 
     // Dashed budget reference line
     if (budget > 0 && budget <= maxVal) {
       const budgetY = padTop + chartH - (budget / maxVal) * chartH;
-      svgContent += `<line x1="${padLeft}" y1="${budgetY.toFixed(1)}" x2="${width - padRight}" y2="${budgetY.toFixed(1)}" stroke="${overColor}" stroke-width="1.25" stroke-dasharray="4 4" opacity="0.7" />`;
+      svgContent += `<line pointer-events="none" x1="${padLeft}" y1="${budgetY.toFixed(1)}" x2="${width - padRight}" y2="${budgetY.toFixed(1)}" stroke="${overColor}" stroke-width="1.25" stroke-dasharray="4 4" opacity="0.7" />`;
     }
 
     svg.innerHTML = svgContent;
+
+    if (state.selectedBarDate && lastBarDays.has(state.selectedBarDate)) {
+      showBarTooltip(state.selectedBarDate);
+    } else {
+      hideBarTooltip();
+    }
   }
 
   function renderDataView() {
     document.getElementById('input-daily-budget').value = state.settings.dailyBudget > 0 ? String(state.settings.dailyBudget) : '';
-    document.getElementById('preset-food').value = String(state.settings.quickAmounts.food);
-    document.getElementById('preset-snack').value = String(state.settings.quickAmounts.snack);
-    document.getElementById('preset-transport').value = String(state.settings.quickAmounts.transport);
     document.getElementById('data-total-count').textContent = `${state.transactions.length} รายการทั้งหมด`;
+
+    const listEl = document.getElementById('preset-manage-list');
+    const emptyEl = document.getElementById('preset-empty');
+    if (!listEl || !emptyEl) return;
+
+    const presets = state.settings.quickPresets;
+    if (presets.length === 0) {
+      listEl.innerHTML = '';
+      emptyEl.hidden = false;
+      return;
+    }
+
+    emptyEl.hidden = true;
+    listEl.innerHTML = presets.map((p) => {
+      const cat = getCategoryInfo(p.category, 'expense');
+      const icon = CATEGORY_ICONS[cat.id] || CATEGORY_ICONS.other;
+      return `
+        <li class="preset-manage-item">
+          <button type="button" class="preset-edit-row-btn" data-edit-preset-id="${escapeHtml(p.id)}" aria-label="แก้ไขปุ่มลัด ${escapeHtml(p.label)}">
+            <span class="tx-icon cat-${escapeHtml(cat.id)}" aria-hidden="true">${icon}</span>
+            <span class="preset-row-info">
+              <span class="preset-row-name">${escapeHtml(p.label)}</span>
+              <span class="preset-row-cat">${escapeHtml(cat.label)}</span>
+            </span>
+            <span class="preset-row-amt tabular">-${formatMoney(p.amount)}</span>
+          </button>
+          <button type="button" class="tx-del-btn" data-delete-preset-id="${escapeHtml(p.id)}" aria-label="ลบปุ่มลัด ${escapeHtml(p.label)}">${TRASH_ICON}</button>
+        </li>
+      `;
+    }).join('');
   }
 
   /* ------------------------------------------------------------------------
@@ -1175,9 +1312,61 @@
     }, 60);
   }
 
+  function animateCloseOverlay(backdrop, onDone) {
+    if (!backdrop || backdrop.hidden || backdrop.classList.contains('is-closing')) return;
+    backdrop.classList.add('is-closing');
+    setTimeout(() => {
+      backdrop.hidden = true;
+      backdrop.classList.remove('is-closing');
+      if (onDone) onDone();
+    }, 150);
+  }
+
   function closeTxSheet() {
-    document.getElementById('tx-sheet-backdrop').hidden = true;
-    state.editingTxId = null;
+    const backdrop = document.getElementById('tx-sheet-backdrop');
+    animateCloseOverlay(backdrop, () => {
+      state.editingTxId = null;
+    });
+  }
+
+  function openPresetSheet(preset = null) {
+    state.editingPresetId = preset ? preset.id : null;
+    state.presetSheetCategory = preset ? preset.category : 'food';
+
+    document.getElementById('preset-sheet-title').textContent = preset ? 'แก้ไขปุ่มลัด' : 'เพิ่มปุ่มลัด';
+    document.getElementById('preset-label-input').value = preset ? preset.label : '';
+    document.getElementById('preset-amount-input').value = preset ? String(preset.amount) : '';
+    document.getElementById('btn-delete-preset').hidden = !preset;
+    document.getElementById('preset-error').hidden = true;
+
+    syncPresetCategoryUI();
+    const backdrop = document.getElementById('preset-sheet-backdrop');
+    backdrop.classList.remove('is-closing');
+    backdrop.hidden = false;
+
+    setTimeout(() => {
+      const labelInput = document.getElementById('preset-label-input');
+      labelInput.focus();
+      if (preset) labelInput.select();
+    }, 60);
+  }
+
+  function closePresetSheet() {
+    const backdrop = document.getElementById('preset-sheet-backdrop');
+    animateCloseOverlay(backdrop, () => {
+      state.editingPresetId = null;
+    });
+  }
+
+  function syncPresetCategoryUI() {
+    const container = document.getElementById('preset-category-chips');
+    if (!container) return;
+    container.innerHTML = CATEGORIES.expense.map((cat) => `
+      <button type="button" class="cat-chip ${cat.id === state.presetSheetCategory ? 'is-selected' : ''}" data-preset-cat-id="${escapeHtml(cat.id)}">
+        <span class="cat-chip-dot" style="background: var(${cat.colorVar})" aria-hidden="true"></span>
+        <span>${escapeHtml(cat.label)}</span>
+      </button>
+    `).join('');
   }
 
   function syncSheetTypeUI() {
@@ -1218,11 +1407,22 @@
       actionsEl.appendChild(btn);
     });
 
-    document.getElementById('modal-backdrop').hidden = false;
+    const backdrop = document.getElementById('modal-backdrop');
+    backdrop.classList.remove('is-closing');
+    backdrop.hidden = false;
   }
 
   function closeModal() {
-    document.getElementById('modal-backdrop').hidden = true;
+    animateCloseOverlay(document.getElementById('modal-backdrop'));
+  }
+
+  function hideToastImmediate() {
+    const toastEl = document.getElementById('toast');
+    clearTimeout(toastTimer);
+    clearTimeout(toastHideTimer);
+    toastEl.classList.remove('is-hiding');
+    toastEl.hidden = true;
+    undoAction = null;
   }
 
   function showToast(message, onUndo = null) {
@@ -1231,15 +1431,23 @@
     const undoBtn = document.getElementById('toast-undo');
 
     clearTimeout(toastTimer);
+    clearTimeout(toastHideTimer);
+    toastEl.classList.remove('is-hiding');
+
     undoAction = onUndo;
     msgEl.textContent = message;
     undoBtn.hidden = typeof onUndo !== 'function';
     toastEl.hidden = false;
 
+    const duration = typeof onUndo === 'function' ? 4000 : 2400;
     toastTimer = setTimeout(() => {
-      toastEl.hidden = true;
-      undoAction = null;
-    }, onUndo ? 4200 : 2500);
+      toastEl.classList.add('is-hiding');
+      toastHideTimer = setTimeout(() => {
+        toastEl.hidden = true;
+        toastEl.classList.remove('is-hiding');
+        undoAction = null;
+      }, 160);
+    }, duration);
   }
 
   /* ------------------------------------------------------------------------
@@ -1287,9 +1495,10 @@
       setTimeout(() => document.getElementById('input-daily-budget').focus(), 80);
     });
 
-    // Quick-Add buttons
-    document.querySelectorAll('[data-quick-cat]').forEach((btn) => {
-      btn.addEventListener('click', () => handleQuickAdd(btn.dataset.quickCat));
+    // Quick-Add horizontal pills (event delegation)
+    document.getElementById('quick-scroll-row').addEventListener('click', (e) => {
+      const pill = e.target.closest('[data-preset-id]');
+      if (pill) handleQuickAdd(pill.dataset.presetId);
     });
 
     document.getElementById('btn-add-expense').addEventListener('click', () => {
@@ -1298,6 +1507,19 @@
 
     document.getElementById('btn-add-income').addEventListener('click', () => {
       openTxSheet({ mode: 'create', type: 'income', category: 'allowance' });
+    });
+
+    // Quick amount increment chips (+10, +20, +50, +100)
+    document.querySelector('.amount-quick-adds').addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-add-amount]');
+      if (!chip) return;
+      const addVal = Number(chip.dataset.addAmount);
+      const input = document.getElementById('tx-amount');
+      const current = Number(input.value);
+      const next = roundMoney((Number.isFinite(current) && current > 0 ? current : 0) + addVal);
+      input.value = String(next);
+      document.getElementById('tx-error').hidden = true;
+      input.focus();
     });
 
     // Daily list edit / delete delegation
@@ -1444,26 +1666,149 @@
       });
     });
 
-    // Settings: Quick Preset Amounts
-    document.getElementById('form-presets').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const food = Number(document.getElementById('preset-food').value);
-      const snack = Number(document.getElementById('preset-snack').value);
-      const transport = Number(document.getElementById('preset-transport').value);
+    // Interactive Bar Chart Tooltip (tap / keyboard)
+    const barChartEl = document.getElementById('bar-chart');
+    barChartEl.addEventListener('click', (e) => {
+      const hit = e.target.closest('[data-bar-date]');
+      if (!hit) {
+        hideBarTooltip();
+        return;
+      }
+      const dateKey = hit.dataset.barDate;
+      if (state.selectedBarDate === dateKey) {
+        hideBarTooltip();
+      } else {
+        showBarTooltip(dateKey);
+      }
+    });
 
-      if ([food, snack, transport].some((n) => !Number.isFinite(n) || n <= 0)) {
-        showToast('ยอดปุ่มลัดต้องมากกว่า 0 ทุกช่อง');
+    barChartEl.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const hit = e.target.closest('[data-bar-date]');
+      if (!hit) return;
+      e.preventDefault();
+      const dateKey = hit.dataset.barDate;
+      if (state.selectedBarDate === dateKey) hideBarTooltip();
+      else showBarTooltip(dateKey);
+    });
+
+    // Dismiss bar tooltip when tapping outside bar chart
+    document.getElementById('view-summary').addEventListener('click', (e) => {
+      if (!e.target.closest('#bar-chart-wrap')) {
+        hideBarTooltip();
+      }
+    });
+
+    // Settings: Custom Quick Presets (Add / Edit / Delete)
+    document.getElementById('btn-add-preset').addEventListener('click', () => openPresetSheet(null));
+    document.getElementById('btn-close-preset-sheet').addEventListener('click', closePresetSheet);
+    document.getElementById('preset-sheet-backdrop').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closePresetSheet();
+    });
+
+    document.getElementById('preset-category-chips').addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-preset-cat-id]');
+      if (!chip) return;
+      state.presetSheetCategory = chip.dataset.presetCatId;
+      syncPresetCategoryUI();
+    });
+
+    document.getElementById('preset-manage-list').addEventListener('click', (e) => {
+      const delBtn = e.target.closest('[data-delete-preset-id]');
+      if (delBtn) {
+        const id = delBtn.dataset.deletePresetId;
+        const idx = state.settings.quickPresets.findIndex((p) => p.id === id);
+        if (idx === -1) return;
+        const removed = state.settings.quickPresets.splice(idx, 1)[0];
+        syncLegacyQuickAmounts();
+        saveSettings();
+        renderQuickDock();
+        renderDataView();
+        showToast(`ลบปุ่ม "${removed.label}" แล้ว`, () => {
+          state.settings.quickPresets.splice(Math.min(idx, state.settings.quickPresets.length), 0, removed);
+          syncLegacyQuickAmounts();
+          saveSettings();
+          renderQuickDock();
+          renderDataView();
+          showToast('กู้คืนปุ่มลัดแล้ว');
+        });
         return;
       }
 
-      state.settings.quickAmounts = {
-        food: roundMoney(food),
-        snack: roundMoney(snack),
-        transport: roundMoney(transport),
-      };
+      const editBtn = e.target.closest('[data-edit-preset-id]');
+      if (editBtn) {
+        const preset = state.settings.quickPresets.find((p) => p.id === editBtn.dataset.editPresetId);
+        if (preset) openPresetSheet(preset);
+      }
+    });
+
+    document.getElementById('form-preset-editor').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const label = document.getElementById('preset-label-input').value.trim().slice(0, 20);
+      const amount = Number(document.getElementById('preset-amount-input').value);
+      const errEl = document.getElementById('preset-error');
+
+      if (!label) {
+        errEl.textContent = 'กรุณากรอกชื่อปุ่มลัด';
+        errEl.hidden = false;
+        document.getElementById('preset-label-input').focus();
+        return;
+      }
+      if (!Number.isFinite(amount) || amount <= 0) {
+        errEl.textContent = 'กรุณากรอกจำนวนเงินที่มากกว่า 0';
+        errEl.hidden = false;
+        document.getElementById('preset-amount-input').focus();
+        return;
+      }
+      errEl.hidden = true;
+
+      if (state.editingPresetId) {
+        const idx = state.settings.quickPresets.findIndex((p) => p.id === state.editingPresetId);
+        if (idx !== -1) {
+          state.settings.quickPresets[idx] = {
+            ...state.settings.quickPresets[idx],
+            label,
+            amount: roundMoney(amount),
+            category: state.presetSheetCategory,
+          };
+        }
+        showToast('แก้ไขปุ่มลัดแล้ว');
+      } else {
+        state.settings.quickPresets.push({
+          id: `qp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          label,
+          amount: roundMoney(amount),
+          category: state.presetSheetCategory,
+        });
+        showToast(`เพิ่มปุ่ม "${label}" แล้ว`);
+      }
+
+      syncLegacyQuickAmounts();
       saveSettings();
       renderQuickDock();
-      showToast('บันทึกยอดปุ่มลัดแล้ว');
+      renderDataView();
+      closePresetSheet();
+    });
+
+    document.getElementById('btn-delete-preset').addEventListener('click', () => {
+      const id = state.editingPresetId;
+      closePresetSheet();
+      if (!id) return;
+      const idx = state.settings.quickPresets.findIndex((p) => p.id === id);
+      if (idx === -1) return;
+      const removed = state.settings.quickPresets.splice(idx, 1)[0];
+      syncLegacyQuickAmounts();
+      saveSettings();
+      renderQuickDock();
+      renderDataView();
+      showToast(`ลบปุ่ม "${removed.label}" แล้ว`, () => {
+        state.settings.quickPresets.splice(Math.min(idx, state.settings.quickPresets.length), 0, removed);
+        syncLegacyQuickAmounts();
+        saveSettings();
+        renderQuickDock();
+        renderDataView();
+        showToast('กู้คืนปุ่มลัดแล้ว');
+      });
     });
 
     // CSV Export & Import
@@ -1508,7 +1853,7 @@
       });
     });
 
-    // Clear All Data
+    // Clear All Data (with Confirmation Modal)
     document.getElementById('btn-clear-all').addEventListener('click', () => {
       if (state.transactions.length === 0) {
         showToast('ไม่มีข้อมูลให้ล้าง');
@@ -1543,7 +1888,9 @@
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         if (!document.getElementById('modal-backdrop').hidden) closeModal();
+        else if (!document.getElementById('preset-sheet-backdrop').hidden) closePresetSheet();
         else if (!document.getElementById('tx-sheet-backdrop').hidden) closeTxSheet();
+        else hideBarTooltip();
       }
     });
 
@@ -1551,9 +1898,7 @@
     document.getElementById('toast-undo').addEventListener('click', () => {
       if (typeof undoAction === 'function') {
         const fn = undoAction;
-        undoAction = null;
-        clearTimeout(toastTimer);
-        document.getElementById('toast').hidden = true;
+        hideToastImmediate();
         fn();
       }
     });
@@ -1576,20 +1921,22 @@
   }
 
   function syncInstallCard() {
+    const installCard = document.getElementById('install-card');
+    const standaloneStatus = document.getElementById('standalone-status');
     const installBtn = document.getElementById('btn-install-app');
     const iosTip = document.getElementById('install-ios-tip');
     const installedBadge = document.getElementById('install-status-badge');
     const desc = document.getElementById('install-card-desc');
-    if (!installBtn || !iosTip || !installedBadge || !desc) return;
+    if (!installCard || !installBtn || !iosTip || !installedBadge || !desc) return;
 
     if (isStandaloneMode()) {
-      installedBadge.hidden = false;
-      installBtn.hidden = true;
-      iosTip.hidden = true;
-      desc.textContent = 'กำลังใช้งานในโหมดแอปเต็มหน้าจอ เปิดเร็วและใช้งานออฟไลน์ได้ทันที';
+      installCard.hidden = true;
+      if (standaloneStatus) standaloneStatus.hidden = false;
       return;
     }
 
+    installCard.hidden = false;
+    if (standaloneStatus) standaloneStatus.hidden = true;
     installedBadge.hidden = true;
     if (deferredInstallPrompt) {
       installBtn.hidden = false;
