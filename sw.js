@@ -2,7 +2,7 @@
    จดตังค์ — Service Worker (Instant Load & Offline App Shell)
    ========================================================================== */
 
-const CACHE_NAME = 'jodtang-pwa-v1';
+const CACHE_NAME = 'jodtang-pwa-v3';
 const APP_SHELL = [
   './',
   './index.html',
@@ -44,21 +44,29 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Cache-first for same-origin app shell (strip query params like ?quick=food)
   if (url.origin === self.location.origin) {
+    // Cache-first for static image icons
+    if (url.pathname.includes('/icons/')) {
+      event.respondWith(
+        caches.match(request).then((cached) => cached || fetch(request))
+      );
+      return;
+    }
+
+    // Network-first with cache fallback for HTML/CSS/JS so updates apply immediately when online
     event.respondWith(
-      caches.match(request, { ignoreSearch: true }).then((cached) => {
-        if (cached) return cached;
-        return fetch(request)
-          .then((response) => {
-            if (response && response.ok && response.type === 'basic') {
-              const copy = response.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-            }
-            return response;
-          })
-          .catch(() => caches.match('./index.html'));
-      })
+      fetch(request)
+        .then((response) => {
+          if (response && response.ok && response.type === 'basic') {
+            const copy = response.clone();
+            const cacheKey = url.pathname === '/' || url.search ? new Request(url.origin + url.pathname) : request;
+            caches.open(CACHE_NAME).then((cache) => cache.put(cacheKey, copy));
+          }
+          return response;
+        })
+        .catch(() =>
+          caches.match(request, { ignoreSearch: true }).then((cached) => cached || caches.match('./index.html'))
+        )
     );
     return;
   }
