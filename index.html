@@ -21,27 +21,24 @@
 </head>
 <body>
   <div class="app-shell" id="app-shell">
-    <!-- Top Header -->
+    <!-- Top Header (Compact) -->
     <header class="app-header">
       <div class="brand">
         <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="6" width="18" height="13" rx="3"></rect>
             <path d="M16 12.5h.01"></path>
             <path d="M3 10h18"></path>
           </svg>
         </span>
-        <div class="brand-text">
-          <h1>จดตังค์</h1>
-          <span class="brand-subtitle" id="header-subtitle">รายรับ-รายจ่ายรายวัน</span>
-        </div>
+        <h1>จดตังค์</h1>
       </div>
       <div class="header-actions">
         <button type="button" class="icon-btn" id="btn-theme-toggle" aria-label="สลับโหมดสว่างและมืด" title="สลับโหมดสว่าง/มืด">
-          <svg class="icon-moon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <svg class="icon-moon" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
           </svg>
-          <svg class="icon-sun" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <svg class="icon-sun" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="4"></circle>
             <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
           </svg>
@@ -196,42 +193,18 @@
         <section class="panel-card" aria-label="แนวโน้มรายจ่ายรายวัน">
           <div class="panel-head">
             <h2>รายจ่ายแต่ละวัน</h2>
-            <span class="panel-meta" id="bar-budget-legend">เส้นประ = งบรายวัน</span>
+            <span class="panel-meta" id="bar-budget-legend">แตะแท่งเพื่อดูยอด</span>
           </div>
           <div class="bar-chart-wrap" id="bar-chart-wrap">
             <svg class="bar-svg" id="bar-chart" viewBox="0 0 360 175" preserveAspectRatio="xMidYMid meet" role="img" aria-label="กราฟแท่งรายจ่ายรายวัน"></svg>
+            <div class="bar-tooltip" id="bar-tooltip" role="status" aria-live="polite" hidden></div>
           </div>
         </section>
       </section>
 
       <!-- ==================== DATA & SETTINGS VIEW ==================== -->
       <section class="view" id="view-data" role="tabpanel" aria-labelledby="tab-data" hidden>
-        <div class="page-intro">
-          <h2>ตั้งค่า &amp; จัดการข้อมูล</h2>
-          <p>ข้อมูลทั้งหมดบันทึกไว้ในเครื่องของคุณผ่าน localStorage</p>
-        </div>
-
-        <!-- Install App on Mobile (PWA) -->
-        <section class="panel-card install-card" id="install-card" aria-label="ติดตั้งแอปบนมือถือ">
-          <div class="panel-head">
-            <h3>ติดตั้งเป็นแอปมือถือ</h3>
-            <span class="install-badge" id="install-status-badge" hidden>ติดตั้งแล้ว</span>
-          </div>
-          <p class="panel-desc" id="install-card-desc">ติดตั้งไว้บนหน้าจอโฮมเพื่อเปิดจดไวเต็มจอ ไม่มีแถบเบราว์เซอร์ และใช้งานออฟไลน์ได้</p>
-          <button type="button" class="btn btn-primary btn-full" id="btn-install-app" hidden>
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="7 10 12 15 17 10"></polyline>
-              <line x1="12" y1="15" x2="12" y2="3"></line>
-            </svg>
-            ติดตั้งแอปลงหน้าจอโฮม
-          </button>
-          <div class="install-steps" id="install-ios-tip" hidden>
-            บน iPhone (Safari): กดปุ่ม <strong>แชร์ (Share)</strong> → เลือก <strong>เพิ่มไปยังหน้าจอโฮม</strong>
-          </div>
-        </section>
-
-        <!-- Daily Budget Settings -->
+        <!-- Daily Budget Settings (Top Priority) -->
         <section class="panel-card" aria-label="ตั้งงบรายวัน">
           <div class="panel-head">
             <h3>งบรายวัน</h3>
@@ -240,50 +213,28 @@
           <form id="form-budget" class="settings-form" novalidate>
             <div class="input-with-unit">
               <span class="input-prefix" aria-hidden="true">฿</span>
-              <input type="number" id="input-daily-budget" inputmode="decimal" min="0" step="10" placeholder="เช่น 200" aria-label="งบรายวัน (บาท)">
+              <input type="number" id="input-daily-budget" inputmode="decimal" min="0" step="10" placeholder="เช่น 150" aria-label="งบรายวัน (บาท)">
               <button type="submit" class="btn btn-primary btn-sm">บันทึก</button>
             </div>
             <div class="chip-row" aria-label="งบแนะนำ">
+              <button type="button" class="chip" data-budget-preset="80">฿80</button>
+              <button type="button" class="chip" data-budget-preset="100">฿100</button>
               <button type="button" class="chip" data-budget-preset="150">฿150</button>
               <button type="button" class="chip" data-budget-preset="200">฿200</button>
               <button type="button" class="chip" data-budget-preset="300">฿300</button>
-              <button type="button" class="chip" data-budget-preset="500">฿500</button>
             </div>
           </form>
         </section>
 
-        <!-- Quick Preset Amounts -->
-        <section class="panel-card" aria-label="ปรับยอดปุ่มลัด">
+        <!-- Customizable Quick Presets -->
+        <section class="panel-card" aria-label="จัดการปุ่มลัดหักเงินไว">
           <div class="panel-head">
-            <h3>ยอดปุ่มลัดหักเงินไว</h3>
-            <span class="panel-meta">กด 1 ครั้งบันทึกทันที</span>
+            <h3>ปุ่มลัดหักเงินไว</h3>
+            <button type="button" class="text-action-btn" id="btn-add-preset">+ เพิ่มปุ่ม</button>
           </div>
-          <form id="form-presets" class="preset-grid" novalidate>
-            <label class="preset-field">
-              <span>ค่าข้าว</span>
-              <div class="input-with-unit input-with-unit--compact">
-                <span class="input-prefix" aria-hidden="true">฿</span>
-                <input type="number" id="preset-food" inputmode="decimal" min="1" step="1">
-              </div>
-            </label>
-            <label class="preset-field">
-              <span>น้ำ/ขนม</span>
-              <div class="input-with-unit input-with-unit--compact">
-                <span class="input-prefix" aria-hidden="true">฿</span>
-                <input type="number" id="preset-snack" inputmode="decimal" min="1" step="1">
-              </div>
-            </label>
-            <label class="preset-field">
-              <span>เดินทาง/น้ำมัน</span>
-              <div class="input-with-unit input-with-unit--compact">
-                <span class="input-prefix" aria-hidden="true">฿</span>
-                <input type="number" id="preset-transport" inputmode="decimal" min="1" step="1">
-              </div>
-            </label>
-            <div class="preset-save-wrap">
-              <button type="submit" class="btn btn-secondary btn-full">บันทึกยอดปุ่มลัด</button>
-            </div>
-          </form>
+          <p class="panel-desc">กด 1 ครั้งหักยอดทันทีที่หน้าแรก แตะแก้ไขชื่อหรือยอดเงินได้</p>
+          <ul class="preset-manage-list" id="preset-manage-list"></ul>
+          <p class="preset-empty" id="preset-empty" hidden>ยังไม่มีปุ่มลัด — กด "+ เพิ่มปุ่ม" ด้านบนได้เลย</p>
         </section>
 
         <!-- CSV Import / Export -->
@@ -292,7 +243,7 @@
             <h3>ไฟล์ CSV</h3>
             <span class="panel-meta tabular" id="data-total-count">0 รายการทั้งหมด</span>
           </div>
-          <p class="panel-desc">ไฟล์ CSV รองรับภาษาไทย (UTF-8 BOM) เปิดใน Excel หรือ Google Sheets ได้ทันที</p>
+          <p class="panel-desc">รองรับภาษาไทย (UTF-8 BOM) เปิดใน Excel หรือ Google Sheets ได้ทันที</p>
           <div class="action-stack">
             <button type="button" class="btn btn-primary btn-full" id="btn-export-csv">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -331,80 +282,51 @@
             </button>
           </div>
         </section>
+
+        <!-- Install App on Mobile (shown full only when NOT standalone) -->
+        <section class="panel-card install-card" id="install-card" aria-label="ติดตั้งแอปบนมือถือ">
+          <div class="panel-head">
+            <h3>ติดตั้งเป็นแอปมือถือ</h3>
+            <span class="install-badge" id="install-status-badge" hidden>ติดตั้งแล้ว</span>
+          </div>
+          <p class="panel-desc" id="install-card-desc">ติดตั้งไว้บนหน้าจอโฮมเพื่อเปิดจดไวเต็มจอ ไม่มีแถบเบราว์เซอร์ และใช้งานออฟไลน์ได้</p>
+          <button type="button" class="btn btn-primary btn-full" id="btn-install-app" hidden>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            ติดตั้งแอปลงหน้าจอโฮม
+          </button>
+          <div class="install-steps" id="install-ios-tip" hidden>
+            บน iPhone (Safari): กดปุ่ม <strong>แชร์ (Share)</strong> → เลือก <strong>เพิ่มไปยังหน้าจอโฮม</strong>
+          </div>
+        </section>
+
+        <!-- Compact Standalone Status (shown only in installed PWA mode) -->
+        <p class="standalone-status" id="standalone-status" hidden>
+          <span class="status-dot" aria-hidden="true"></span>
+          โหมดแอปติดตั้งแล้ว · ข้อมูลเก็บในเครื่อง (localStorage)
+        </p>
       </section>
     </main>
 
     <!-- Thumb-Zone Quick Add Dock (visible on Daily view) -->
     <div class="quick-dock" id="quick-dock" aria-label="จดรายการด่วน">
-      <div class="quick-grid">
-        <button type="button" class="quick-btn" data-quick-cat="food" id="btn-quick-food">
-          <span class="quick-icon cat-food" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M4 12h16a8 8 0 0 1-16 0z"></path>
-              <path d="M8 12V7M12 12V5M16 12V8"></path>
-            </svg>
-          </span>
-          <span class="quick-text">
-            <span class="quick-title">ค่าข้าว</span>
-            <span class="quick-amount tabular" id="quick-amt-food">-฿50</span>
-          </span>
-        </button>
-
-        <button type="button" class="quick-btn" data-quick-cat="snack" id="btn-quick-snack">
-          <span class="quick-icon cat-snack" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M7 8h10l-1 11a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2L7 8z"></path>
-              <path d="M5 8h14M13 8l2-5"></path>
-            </svg>
-          </span>
-          <span class="quick-text">
-            <span class="quick-title">น้ำ/ขนม</span>
-            <span class="quick-amount tabular" id="quick-amt-snack">-฿30</span>
-          </span>
-        </button>
-
-        <button type="button" class="quick-btn" data-quick-cat="transport" id="btn-quick-transport">
-          <span class="quick-icon cat-transport" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="6.5" cy="17.5" r="2.5"></circle>
-              <circle cx="17.5" cy="17.5" r="2.5"></circle>
-              <path d="M9 17.5h6l-1.5-6h-5L6.5 17.5M14 7h2.5l1 4.5"></path>
-            </svg>
-          </span>
-          <span class="quick-text">
-            <span class="quick-title">เดินทาง/น้ำมัน</span>
-            <span class="quick-amount tabular" id="quick-amt-transport">-฿40</span>
-          </span>
-        </button>
-
-        <button type="button" class="quick-btn quick-btn--other" data-quick-cat="other" id="btn-quick-other">
-          <span class="quick-icon cat-other" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="4" y="4" width="7" height="7" rx="1.5"></rect>
-              <rect x="13" y="4" width="7" height="7" rx="1.5"></rect>
-              <rect x="4" y="13" width="7" height="7" rx="1.5"></rect>
-              <path d="M16.5 13v7M13 16.5h7"></path>
-            </svg>
-          </span>
-          <span class="quick-text">
-            <span class="quick-title">อื่น ๆ</span>
-            <span class="quick-amount">กรอกเอง</span>
-          </span>
-        </button>
-      </div>
+      <div class="quick-scroll-row" id="quick-scroll-row" role="group" aria-label="ปุ่มลัดหักเงินไว"></div>
 
       <div class="primary-actions">
-        <button type="button" class="btn btn-expense" id="btn-add-expense">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <button type="button" class="btn btn-expense-primary" id="btn-add-expense">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M5 12h14"></path>
           </svg>
-          กรอกรายจ่าย
+          จดรายจ่าย
         </button>
-        <button type="button" class="btn btn-income" id="btn-add-income">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <button type="button" class="btn btn-income-secondary" id="btn-add-income">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 5v14M5 12h14"></path>
           </svg>
-          เพิ่มรายรับ
+          รายรับ
         </button>
       </div>
     </div>
@@ -459,6 +381,12 @@
           <span class="amount-currency" aria-hidden="true">฿</span>
           <input type="number" id="tx-amount" inputmode="decimal" step="0.01" min="0.01" placeholder="0" required autocomplete="off" aria-label="จำนวนเงิน (บาท)">
         </label>
+        <div class="amount-quick-adds" role="group" aria-label="บวกยอดไว">
+          <button type="button" class="amt-chip" data-add-amount="10">+10</button>
+          <button type="button" class="amt-chip" data-add-amount="20">+20</button>
+          <button type="button" class="amt-chip" data-add-amount="50">+50</button>
+          <button type="button" class="amt-chip" data-add-amount="100">+100</button>
+        </div>
         <p class="form-error" id="tx-error" role="alert" hidden></p>
 
         <!-- Category Chips -->
@@ -482,6 +410,48 @@
         <div class="sheet-actions">
           <button type="button" class="btn btn-danger-ghost" id="btn-delete-tx" hidden>ลบรายการนี้</button>
           <button type="submit" class="btn btn-primary btn-full" id="btn-save-tx">บันทึก</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Quick Preset Editor Bottom Sheet -->
+  <div class="sheet-backdrop" id="preset-sheet-backdrop" hidden>
+    <div class="sheet" id="preset-sheet" role="dialog" aria-modal="true" aria-labelledby="preset-sheet-title">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <h2 id="preset-sheet-title">เพิ่มปุ่มลัด</h2>
+        <button type="button" class="icon-btn" id="btn-close-preset-sheet" aria-label="ปิดหน้าต่าง">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6L6 18M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+
+      <form id="form-preset-editor" class="sheet-form" novalidate>
+        <label class="field-group" for="preset-label-input">
+          <span class="field-label">ชื่อปุ่มลัด</span>
+          <input type="text" id="preset-label-input" maxlength="20" placeholder="เช่น ข้าวเที่ยง, กาแฟ, วิน" required>
+        </label>
+
+        <label class="field-group" for="preset-amount-input">
+          <span class="field-label">จำนวนเงินที่หัก (บาท)</span>
+          <div class="input-with-unit">
+            <span class="input-prefix" aria-hidden="true">฿</span>
+            <input type="number" id="preset-amount-input" inputmode="decimal" min="0.01" step="0.01" placeholder="เช่น 45" required>
+          </div>
+        </label>
+
+        <div class="field-group">
+          <span class="field-label">หมวดหมู่ (สำหรับสรุปกราฟ)</span>
+          <div class="cat-chips" id="preset-category-chips"></div>
+        </div>
+
+        <p class="form-error" id="preset-error" role="alert" hidden></p>
+
+        <div class="sheet-actions">
+          <button type="button" class="btn btn-danger-ghost" id="btn-delete-preset" hidden>ลบปุ่มนี้</button>
+          <button type="submit" class="btn btn-primary btn-full" id="btn-save-preset">บันทึกปุ่มลัด</button>
         </div>
       </form>
     </div>
